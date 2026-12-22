@@ -426,7 +426,10 @@
 
 .tiktok-browser-overlay {
     position: fixed;
-    inset: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
     z-index: 999999;
     background: rgba(8, 15, 35, 0.78);
     backdrop-filter: blur(8px);
@@ -703,7 +706,7 @@
             ↗
         </div>
 
-        <h2 class="tiktok-browser-title">
+        <h2 class="tiktok-browser-title" id="tiktokBrowserTitle">
             Você está no navegador do TikTok
         </h2>
 
@@ -824,8 +827,31 @@ const userAgent =
     window.opera ||
     "";
 
+// TikTok: nomes que o app usa em Android e iPhone
 const isTikTokBrowser =
-    /TikTok|musical_ly|BytedanceWebview|ByteLocale/i.test(userAgent);
+    /TikTok|musical_ly|musically|trill|Bytedance|ByteLocale|ByteFullLocale|TTWebView|Aweme|zhiliaoapp|ugc\.trill/i.test(userAgent) ||
+    !!(window.TiktokJSBridge || window.ToutiaoJSBridge);
+
+// Apps onde a loja pode abrir direto
+const isOtherKnownApp =
+    /Instagram|FBAN|FBAV|FB_IAB|WhatsApp|Telegram/i.test(userAgent);
+
+// Navegador de dentro de algum app que não se identificou.
+// Android: "; wv)" ou "Version/x Chrome/x". iPhone: falta o "Safari/".
+const isAndroidWebview =
+    /Android/i.test(userAgent) &&
+    (/;\s*wv\)/i.test(userAgent) || /Version\/[\d.]+ Chrome\//i.test(userAgent)) &&
+    !/SamsungBrowser/i.test(userAgent);
+
+const isAppleWebview =
+    (/iPhone|iPad|iPod/i.test(userAgent) ||
+        (/Macintosh/i.test(userAgent) && navigator.maxTouchPoints > 1)) &&
+    !/Safari\//i.test(userAgent);
+
+const isUnknownApp =
+    !isTikTokBrowser && !isOtherKnownApp && (isAndroidWebview || isAppleWebview);
+
+const mostrarAviso = isTikTokBrowser || isUnknownApp;
 
 
 const tiktokOverlay =
@@ -873,25 +899,24 @@ if (tiktokClose) {
             const msgRaw = (params.get("msg") || "").trim(); // opcional
 
             /* =========================================
-               LINK DE AFILIADO (?ref=)
-               Ex.: links.wolfpharma.me/?ref=black10-loja-completa
-               - No TikTok: mostra o aviso para abrir no navegador
-               - Fora do TikTok: manda direto para a loja com o ref
+               LOJA DO AFILIADO
+               - No TikTok: mostra o aviso assim que a página abre
+               - No navegador: vai direto para a loja com o ref
+               Sem ?ref= no link, usa o código do Guuh.
             ========================================= */
-            const refRaw = (params.get("ref") || "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+            const refRaw = (params.get("ref") || "").trim().replace(/[^A-Za-z0-9_-]/g, "") || "black10-loja-completa";
+            const lojaUrl = "https://wolfpharma.net/?ref=" + encodeURIComponent(refRaw);
 
-            if (refRaw) {
-                const lojaUrl = "https://wolfpharma.net/?ref=" + encodeURIComponent(refRaw);
+            const loja = document.getElementById("loja");
+            if (loja) loja.href = lojaUrl;
 
-                const loja = document.getElementById("loja");
-                if (loja) loja.href = lojaUrl;
-
-                if (isTikTokBrowser && tiktokOverlay) {
-                    tiktokOverlay.classList.add("active");
-                } else {
-                    window.location.replace(lojaUrl);
-                    return;
-                }
+            if (mostrarAviso && tiktokOverlay) {
+                const titulo = document.getElementById("tiktokBrowserTitle");
+                if (isUnknownApp && titulo) titulo.textContent = "Abra no seu navegador";
+                tiktokOverlay.classList.add("active");
+            } else {
+                window.location.replace(lojaUrl);
+                return;
             }
 
             const mensagemPadrao = "Oi Guuh! Vi seu link e quero saber mais sobre os produtos da Wolf Pharma, pode me ajudar? 😊";
